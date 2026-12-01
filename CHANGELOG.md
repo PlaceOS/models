@@ -1,3 +1,9 @@
+## v9.124.0 (2026-12-01)
+
+### Feat
+
+- **migration**: add bookings list order indexes for cursor paging ([#344](https://github.com/PlaceOS/models/pull/344))
+
 ## v9.123.7 (2026-11-19)
 
 ### Fix
