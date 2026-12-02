@@ -286,47 +286,96 @@ module PlaceOS::Model
       end
     end
 
+    describe "camera_feeds" do
+      it "restores feeds from a legacy delete snapshot" do
+        control_system = Generator.control_system.save!
+        id = control_system.id.as(String)
+        front = "https://camera.placeos.com/front"
+        rear = "https://camera.placeos.com/rear"
+        urls = [front, rear, front]
+        snapshot = JSON.parse(control_system.attributes_json)
+        snapshot.as_h.delete("camera_feeds")
+        snapshot.as_h["camera_snapshot_urls"] = JSON.parse(urls.to_json)
+        control_system.delete
+        History.record_change(resource_type: ControlSystem.table_name, resource_id: id, action: "delete", snapshot: snapshot)
+
+        restored = ControlSystem.undelete(id)
+        restored.reload!
+        restored.camera_feeds.should eq urls.map { |url| ControlSystem::CameraFeed.new(name: "", url: url) }
+      ensure
+        restored.try &.delete
+      end
+
+      it "uses the canonical field when a trusted payload contains both shapes" do
+        control_system = ControlSystem.from_trusted_json(%({"camera_feeds":[],"camera_snapshot_urls":["https://camera.placeos.com/front"]}))
+        control_system.camera_feeds.should be_empty
+        control_system.legacy_camera_snapshot_urls.should be_nil
+        control_system.changed?.should be_false
+      end
+
+      it "saves feeds with blank names and updates them from JSON" do
+        control_system = Generator.control_system
+        signed_url = "https://camera.placeos.com/front?token=a%2Fb&view=2"
+        unnamed = ControlSystem::CameraFeed.new(name: "", url: signed_url)
+        rear = ControlSystem::CameraFeed.new(name: "Rear", url: "https://camera.placeos.com/rear")
+        control_system.camera_feeds = [unnamed, rear]
+        control_system.save!
+        control_system.reload!
+        control_system.camera_feeds.should eq [unnamed, rear]
+
+        control_system.assign_attributes_from_json({
+          camera_feeds: [
+            {name: "Rear", url: rear.url},
+            {name: "<b>Front</b>", url: signed_url},
+          ],
+        }.to_json)
+        control_system.save!
+        control_system.reload!
+        control_system.camera_feeds.should eq [
+          rear,
+          ControlSystem::CameraFeed.new(name: "Front", url: signed_url),
+        ]
+
+        control_system.assign_attributes_from_json(%({"camera_feeds":[]}))
+        control_system.save!
+        control_system.reload!
+        control_system.camera_feeds.should be_empty
+      ensure
+        control_system.try &.destroy
+      end
+
+      it "drops feeds with blank URLs on save" do
+        control_system = Generator.control_system
+        valid_feed = ControlSystem::CameraFeed.new(name: "", url: "https://camera.placeos.com/front")
+        control_system.camera_feeds = [
+          ControlSystem::CameraFeed.new(name: "Empty", url: ""),
+          ControlSystem::CameraFeed.new(name: "Whitespace", url: "  \t"),
+          valid_feed,
+        ]
+        control_system.save!
+        control_system.reload!
+        control_system.camera_feeds.should eq [valid_feed]
+      ensure
+        control_system.try &.destroy
+      end
+
+      it "rejects invalid URLs without changing the saved feeds" do
+        control_system = Generator.control_system
+        valid_feed = ControlSystem::CameraFeed.new(name: "Front", url: "https://camera.placeos.com/front")
+        control_system.camera_feeds = [valid_feed]
+        control_system.save!
+
+        control_system.camera_feeds = [ControlSystem::CameraFeed.new(name: "Rear", url: "/rear")]
+        expect_raises(PgORM::Error::RecordInvalid) { control_system.save! }
+        control_system.errors.map(&.field).should contain :camera_feeds
+        control_system.reload!
+        control_system.camera_feeds.should eq [valid_feed]
+      ensure
+        control_system.try &.destroy
+      end
+    end
+
     describe "url cleanup" do
-      it "setting camera_snapshot_urls works" do
-        control_system = Generator.control_system
-        control_system.camera_snapshot_urls = ["https://placeos.com/"]
-        control_system.save!
-        control_system.reload!
-        control_system.camera_snapshot_urls[0].should eq "https://placeos.com/"
-
-        control_system.camera_snapshot_urls = [] of String
-        control_system.save!
-        control_system.reload!
-        control_system.camera_snapshot_urls.empty?.should be_true
-
-        control_system.destroy
-      end
-
-      it "strips blank strings from camera_snapshot_urls on save" do
-        control_system = Generator.control_system
-        control_system.camera_snapshot_urls = [""]
-        control_system.save!
-        control_system.reload!
-        control_system.camera_snapshot_urls.should eq([] of String)
-
-        control_system.camera_snapshot_urls = ["", ""]
-        control_system.save!
-        control_system.reload!
-        control_system.camera_snapshot_urls.should eq([] of String)
-
-        control_system.camera_snapshot_urls = ["", "https://placeos.com/"]
-        control_system.save!
-        control_system.reload!
-        control_system.camera_snapshot_urls.should eq(["https://placeos.com/"])
-
-        control_system.camera_snapshot_urls = ["  ", "\t", "https://placeos.com/"]
-        control_system.save!
-        control_system.reload!
-        control_system.camera_snapshot_urls.should eq(["https://placeos.com/"])
-
-        control_system.destroy
-      end
-
       it "strips blank strings from images on save" do
         control_system = Generator.control_system
         control_system.images = ["", "https://placeos.com/image.png", "  "]
