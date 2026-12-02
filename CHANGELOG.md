@@ -1,3 +1,9 @@
+## v9.125.0 (2026-12-02)
+
+### Feat
+
+- **systems**: add name lables to camera feeds
+
 ## v9.124.0 (2026-12-01)
 
 ### Feat
