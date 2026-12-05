@@ -36,7 +36,7 @@ module PlaceOS::Model
     it "preserves duplicate legacy domains instead of renaming them or blocking migration" do
       first, second = legacy_duplicate_authorities
 
-      apply_organisation_migration("20261105100500000_add_partners_and_organisations.sql")
+      apply_organisation_migration("20261205100500000_add_partners_and_organisations.sql")
 
       Authority.find!(first.id.as(String)).domain.should eq first.domain
       Authority.find!(second.id.as(String)).domain.should eq first.domain
@@ -48,7 +48,7 @@ module PlaceOS::Model
     it "adds the unique domain index when the existing domains are unambiguous" do
       PgORM::Database.connection(&.exec("DROP INDEX IF EXISTS authority_domain_unique"))
 
-      apply_organisation_migration("20261105100500000_add_partners_and_organisations.sql")
+      apply_organisation_migration("20261205100500000_add_partners_and_organisations.sql")
 
       PgORM::Database.connection do |db|
         db.query_one("SELECT to_regclass('authority_domain_unique') IS NOT NULL", &.read(Bool)).should be_true
@@ -94,7 +94,7 @@ module PlaceOS::Model
     it "creates the missing domain index after explicit duplicate resolution on an applied install" do
       first, second = legacy_duplicate_authorities
       PgORM::Database.connection(&.exec("UPDATE authority SET domain = $1 WHERE id = $2", args: ["resolved-#{RANDOM.hex(5)}.test", second.id]))
-      migration = "20261117100700000_guard_authority_domains.sql"
+      migration = "20261205101100000_guard_authority_domains.sql"
       File.exists?(File.join(__DIR__, "..", "migration", "db", "migrations", migration)).should be_true
 
       apply_organisation_migration(migration)

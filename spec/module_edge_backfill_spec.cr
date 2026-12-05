@@ -88,7 +88,7 @@ module PlaceOS::Model
     it "applies the conservative edge guard to NULL module ownership on an already migrated install" do
       other = Generator.organisation.save!
       _, _, mod, _ = module_edge_fixture(other)
-      migration = "20261117100800000_guard_module_edge_ownership.sql"
+      migration = "20261205101200000_guard_module_edge_ownership.sql"
       File.exists?(File.join(__DIR__, "..", "migration", "db", "migrations", migration)).should be_true
 
       apply_organisation_migration(migration)

@@ -95,13 +95,18 @@ is retained and suspicious references are exposed through
 `tenancy_ownership_conflicts` for explicit reconciliation. Unowned brokers and
 unscoped trigger definitions remain intentional platform resources.
 
+The eight tenancy migrations follow the December 2 camera-feed migration.
+On pre-release databases that already applied a corresponding November version,
+Micrate records the new version without replaying that step or undoing it on
+rollback. This preserves ownership decisions and reconciliation receipts.
+
 Legacy duplicate authority domains are preserved. Their unique index is deferred
 until duplicates are resolved; the report identifies `duplicate_domain` rows and
 domains renamed by an older migration as `quarantined_domain`. Resolve these
 before enabling tenancy enforcement. The guarded index SQL in
-[`20261117100700000_guard_authority_domains.sql`](migration/db/migrations/20261117100700000_guard_authority_domains.sql)
-can be reapplied after explicit resolution. Migrations never merge domains or
-organisations automatically.
+[`20261205101100000_guard_authority_domains.sql`](migration/db/migrations/20261205101100000_guard_authority_domains.sql)
+shows how to install the index after explicit resolution. Migrations never merge
+domains or organisations automatically.
 
 ## Contributing
 

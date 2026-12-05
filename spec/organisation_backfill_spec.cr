@@ -10,6 +10,20 @@ module PlaceOS::Model
       end
     end
 
+    it "keeps later ownership decisions when the pre-release backfill already ran" do
+      organisation = Generator.organisation.save!
+      owned = Generator.zone.tap(&.organisation_id = organisation.id).save!
+      unowned = Generator.control_system.tap(&.zones = [owned.id.as(String)]).save!
+
+      PgORM::Database.connection do |db|
+        db.exec("INSERT INTO micrate_db_version (version_id, is_applied) VALUES (20261105100600000, true)")
+      end
+
+      apply_organisation_migration
+
+      ControlSystem.find!(unowned.id.as(String)).organisation_id.should be_nil
+    end
+
     it "quarantines a system with both owned and unknown zones" do
       organisation = Generator.organisation.save!
       owned = Generator.zone.tap(&.organisation_id = organisation.id).save!

@@ -1,11 +1,18 @@
 -- +micrate Up
--- SQL in section 'Up' is executed when this migration is applied
 
--- MERGE-TIME CHECK: micrate refuses out-of-order version ids (see models#323).
--- If any later-dated migration lands on master before this merges, renumber
--- this file AND 20261105100600000 above it (preserving schema-before-backfill
--- order). Existing installations use additive migrations for corrections;
--- applied versions are not rerun.
+-- Preserve databases that applied this step before the PR migrations were renumbered.
+-- +micrate StatementBegin
+DO $tenancy_migration$
+BEGIN
+  IF (
+    SELECT is_applied FROM micrate_db_version
+    WHERE version_id = 20261105100500000
+    ORDER BY id DESC LIMIT 1
+  ) THEN
+    RETURN;
+  END IF;
+
+-- SQL in section 'Up' is executed when this migration is applied
 
 -- ---------------------------------------------------------------------------
 -- PPT-526: the Partner → Organisation → Authority(domain) hierarchy.
@@ -87,7 +94,6 @@ CREATE INDEX IF NOT EXISTS authority_organisation_id_index
 
 -- Preserve existing domains. Ambiguous legacy rows remain available in flag-off
 -- mode and are reported for explicit reconciliation before enforcement is enabled.
--- +micrate StatementBegin
 DO $$
 BEGIN
   LOCK TABLE authority IN SHARE MODE;
@@ -97,7 +103,6 @@ BEGIN
     CREATE UNIQUE INDEX IF NOT EXISTS authority_domain_unique ON authority USING BTREE (domain);
   END IF;
 END $$;
--- +micrate StatementEnd
 
 -- ---------------------------------------------------------------------------
 -- Organisation ownership columns on the (previously cluster-global) control plane.
@@ -164,8 +169,23 @@ CREATE UNIQUE INDEX IF NOT EXISTS edge_organisation_id_name_unique
     ON "edge" USING BTREE (organisation_id, name) WHERE organisation_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS broker_organisation_id_name_unique
     ON "broker" USING BTREE (organisation_id, name) WHERE organisation_id IS NOT NULL;
+END;
+$tenancy_migration$;
+-- +micrate StatementEnd
 
 -- +micrate Down
+-- Preserve databases that applied this step before the PR migrations were renumbered.
+-- +micrate StatementBegin
+DO $tenancy_migration$
+BEGIN
+  IF (
+    SELECT is_applied FROM micrate_db_version
+    WHERE version_id = 20261105100500000
+    ORDER BY id DESC LIMIT 1
+  ) THEN
+    RETURN;
+  END IF;
+
 -- SQL section 'Down' is executed when this migration is rolled back
 
 DROP INDEX IF EXISTS broker_organisation_id_name_unique;
@@ -201,3 +221,6 @@ ALTER TABLE "authority" DROP COLUMN IF EXISTS organisation_id;
 
 DROP TABLE IF EXISTS "organisations";
 DROP TABLE IF EXISTS "partners";
+END;
+$tenancy_migration$;
+-- +micrate StatementEnd

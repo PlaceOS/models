@@ -1,4 +1,17 @@
 -- +micrate Up
+
+-- Preserve databases that applied this step before the PR migrations were renumbered.
+-- +micrate StatementBegin
+DO $tenancy_migration$
+BEGIN
+  IF (
+    SELECT is_applied FROM micrate_db_version
+    WHERE version_id = 20261105100700000
+    ORDER BY id DESC LIMIT 1
+  ) THEN
+    RETURN;
+  END IF;
+
 -- SQL in section 'Up' is executed when this migration is applied
 
 -- MERGE-TIME CHECK: micrate refuses out-of-order version ids. If a later-dated
@@ -46,11 +59,29 @@ CREATE INDEX IF NOT EXISTS grants_user_id_index
 -- "who can reach this scope" (partner/organisation admin console, audit).
 CREATE INDEX IF NOT EXISTS grants_scope_index
     ON "grants" USING BTREE (scope_type, scope_id);
+END;
+$tenancy_migration$;
+-- +micrate StatementEnd
 
 -- +micrate Down
+-- Preserve databases that applied this step before the PR migrations were renumbered.
+-- +micrate StatementBegin
+DO $tenancy_migration$
+BEGIN
+  IF (
+    SELECT is_applied FROM micrate_db_version
+    WHERE version_id = 20261105100700000
+    ORDER BY id DESC LIMIT 1
+  ) THEN
+    RETURN;
+  END IF;
+
 -- SQL section 'Down' is executed when this migration is rolled back
 
 DROP INDEX IF EXISTS grants_scope_index;
 DROP INDEX IF EXISTS grants_user_id_index;
 DROP INDEX IF EXISTS grants_user_scope_unique;
 DROP TABLE IF EXISTS "grants";
+END;
+$tenancy_migration$;
+-- +micrate StatementEnd

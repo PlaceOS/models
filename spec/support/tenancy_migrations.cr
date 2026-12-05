@@ -2,7 +2,7 @@ require "../helper"
 
 module PlaceOS::Model
   # Execute the shipped migration, rather than a copy of its ownership queries.
-  def self.apply_organisation_migration(filename : String = "20261105100600000_backfill_organisation_ownership.sql")
+  def self.apply_organisation_migration(filename : String = "20261205100600000_backfill_organisation_ownership.sql")
     path = File.join(__DIR__, "..", "..", "migration", "db", "migrations", filename)
     sql = File.read(path).split("-- +micrate Down", 2).first
     statement = String::Builder.new

@@ -1,17 +1,49 @@
 -- +micrate Up
--- Preserve existing domains. Ambiguous legacy rows remain available in flag-off
--- mode and are reported for explicit reconciliation before enforcement is enabled.
+
+-- Preserve databases that applied this step before the PR migrations were renumbered.
 -- +micrate StatementBegin
-DO $$
+DO $tenancy_migration$
 BEGIN
-  LOCK TABLE authority IN SHARE MODE;
-  IF EXISTS (SELECT domain FROM authority GROUP BY domain HAVING COUNT(*) > 1) THEN
-    RAISE NOTICE 'duplicate authority domains require explicit reconciliation; unique index deferred';
-  ELSE
-    CREATE UNIQUE INDEX IF NOT EXISTS authority_domain_unique ON authority USING BTREE (domain);
+  IF (
+    SELECT is_applied FROM micrate_db_version
+    WHERE version_id = 20261117100800000
+    ORDER BY id DESC LIMIT 1
+  ) THEN
+    RETURN;
   END IF;
-END $$;
--- +micrate StatementEnd
+
+-- Correct only unassigned module ownership. Actual edge gateways are tenant-owned;
+-- missing, unknown or conflicting edge ownership vetoes inference. Assigned owners
+-- remain unchanged and appear in the reconciliation report for explicit review.
+-- 5. All module ownership sources must agree, including references from systems
+--    other than a logic module's parent. Unknown/missing owners veto inference.
+WITH module_systems AS (
+  SELECT id AS mod_id, control_system_id AS sys_id
+  FROM "mod" WHERE control_system_id IS NOT NULL
+  UNION
+  SELECT m.id AS mod_id, s.id AS sys_id
+  FROM "mod" m INNER JOIN "sys" s ON m.id = ANY(s.modules)
+),
+module_owners AS (
+  SELECT links.mod_id, MIN(s.organisation_id::text)::uuid AS organisation_id
+  FROM module_systems links
+  LEFT JOIN "sys" s ON s.id = links.sys_id
+  GROUP BY links.mod_id
+  HAVING COUNT(DISTINCT s.organisation_id) = 1
+     AND bool_and(s.organisation_id IS NOT NULL)
+)
+UPDATE "mod" m
+SET organisation_id = owners.organisation_id
+FROM module_owners owners
+WHERE m.id = owners.mod_id AND m.organisation_id IS NULL
+  AND (
+    COALESCE(m.edge_id, '') = ''
+    OR EXISTS (
+      SELECT 1 FROM "edge" e
+      WHERE e.id = m.edge_id AND e.organisation_id = owners.organisation_id
+    )
+  );
+
 
 CREATE OR REPLACE VIEW tenancy_ownership_conflicts AS
 WITH resources AS (
@@ -92,6 +124,9 @@ UNION
 SELECT 'authority', a.id, a.organisation_id, 'quarantined_domain', NULL::text, NULL::text, NULL::uuid
 FROM authority a
 WHERE RIGHT(LOWER(a.domain), LENGTH('.duplicate.' || a.id)) = '.duplicate.' || LOWER(a.id);
+END;
+$tenancy_migration$;
+-- +micrate StatementEnd
 
 -- +micrate Down
--- Keep the non-destructive domain guarantee and expanded diagnostic report.
+-- Keep reviewed ownership assignments and the non-destructive diagnostic view.

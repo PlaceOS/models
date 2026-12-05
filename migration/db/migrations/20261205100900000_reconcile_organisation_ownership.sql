@@ -1,4 +1,17 @@
 -- +micrate Up
+
+-- Preserve databases that applied this step before the PR migrations were renumbered.
+-- +micrate StatementBegin
+DO $tenancy_migration$
+BEGIN
+  IF (
+    SELECT is_applied FROM micrate_db_version
+    WHERE version_id = 20261117100500000
+    ORDER BY id DESC LIMIT 1
+  ) THEN
+    RETURN;
+  END IF;
+
 -- Retry only unassigned ownership using conservative inference. Existing owners
 -- are never corrected automatically: the report below exposes them for review.
 -- 3. Zones via org_zone → root-zone walk (unambiguous owners only).
@@ -10,7 +23,6 @@
 --    not annex the whole tree). Rows whose (organisation_id, name) would collide
 --    with the partial unique indexes are skipped (left NULL for a human) —
 --    duplicate names within one estate are legacy race artifacts.
--- +micrate StatementBegin
 WITH RECURSIVE zone_roots AS (
   SELECT id, id AS root_id
   FROM "zone"
@@ -61,11 +73,9 @@ WHERE z.id = c.id
     SELECT 1 FROM "zone" x
     WHERE x.organisation_id = c.organisation_id AND x.name = z.name AND x.id <> z.id
   );
--- +micrate StatementEnd
 
 -- 4. Systems: single distinct organisation across their zones. Same collision
 --    skip as zones (sys carries a (organisation_id, name) partial unique index).
--- +micrate StatementBegin
 WITH sys_candidates AS (
   SELECT s2.id AS sys_id, s2.name,
          MIN(z.organisation_id::text)::uuid AS organisation_id
@@ -94,11 +104,9 @@ WHERE s.id = r.sys_id
     SELECT 1 FROM "sys" x
     WHERE x.organisation_id = r.organisation_id AND x.name = s.name AND x.id <> s.id
   );
--- +micrate StatementEnd
 
 -- 5. All module ownership sources must agree, including references from systems
 --    other than a logic module's parent. Unknown/missing owners veto inference.
--- +micrate StatementBegin
 WITH module_systems AS (
   SELECT id AS mod_id, control_system_id AS sys_id
   FROM "mod" WHERE control_system_id IS NOT NULL
@@ -125,7 +133,6 @@ WHERE m.id = owners.mod_id AND m.organisation_id IS NULL
       WHERE e.id = m.edge_id AND e.organisation_id = owners.organisation_id
     )
   );
--- +micrate StatementEnd
 
 -- 6. System-scoped trigger definitions
 UPDATE "trigger" t
@@ -137,7 +144,6 @@ WHERE t.control_system_id = s.id
 
 -- 7. Edges via their bound user's authority. Same collision skip (edge
 --    carries a (organisation_id, name) partial unique index).
--- +micrate StatementBegin
 WITH edge_candidates AS (
   SELECT e.id, e.name, a.organisation_id,
          ROW_NUMBER() OVER (
@@ -159,7 +165,6 @@ WHERE e.id = c.id
     SELECT 1 FROM "edge" x
     WHERE x.organisation_id = c.organisation_id AND x.name = e.name AND x.id <> e.id
   );
--- +micrate StatementEnd
 
 
 -- A durable, read-only inventory surface for explicit reconciliation. NULL
@@ -235,7 +240,25 @@ WHERE l.resource_type = 'mod' AND l.organisation_id IS NULL
     SELECT resource_id FROM links WHERE resource_type = 'mod' AND related_type = 'sys'
     GROUP BY resource_id HAVING COUNT(DISTINCT related_organisation_id) > 1
   );
+END;
+$tenancy_migration$;
+-- +micrate StatementEnd
 
 -- +micrate Down
+-- Preserve databases that applied this step before the PR migrations were renumbered.
+-- +micrate StatementBegin
+DO $tenancy_migration$
+BEGIN
+  IF (
+    SELECT is_applied FROM micrate_db_version
+    WHERE version_id = 20261117100500000
+    ORDER BY id DESC LIMIT 1
+  ) THEN
+    RETURN;
+  END IF;
+
 DROP VIEW IF EXISTS tenancy_ownership_conflicts;
 -- Inferred ownership is retained: rollback must not erase reviewed assignments.
+END;
+$tenancy_migration$;
+-- +micrate StatementEnd
