@@ -1,3 +1,9 @@
+## v9.126.0 (2026-12-05)
+
+### Feat
+
+- add tenancy ownership, grants and reconciliation audit
+
 ## v9.125.0 (2026-12-02)
 
 ### Feat
