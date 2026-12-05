@@ -23,7 +23,7 @@ module PlaceOS::Model
     table :sys
 
     include History::Tracked
-    history_ignore :signage_last_seen, :playlist_item_id, :version, :installed_ui_devices
+    history_ignore :signage_last_seen, :playlist_item_id, :version, :installed_ui_devices, :camera_snapshot_urls
 
     attribute name : String, sanitize: :text, es_subfield: "keyword"
     attribute description : String = "", sanitize: :common
@@ -58,10 +58,29 @@ module PlaceOS::Model
 
     attribute timezone : Time::Location?, converter: Time::Location::Converter, es_type: "text"
 
+    struct CameraFeed
+      include JSON::Serializable
+      include ActiveModel::Sanitizable
+
+      getter name : String
+      getter url : String
+
+      def initialize(@name : String, @url : String)
+      end
+
+      def sanitize(policy : Symbol) : self
+        self.class.new(ActiveModel::Sanitizer.sanitize(name, policy), url)
+      end
+    end
+
     # Provide fields for simplifying support
     attribute support_url : String = ""
     attribute timetable_url : String? # The timetable visualisation
-    attribute camera_snapshot_urls : Array(String) = -> { [] of String }
+    attribute camera_feeds : Array(CameraFeed) = -> { [] of CameraFeed },
+      converter: PlaceOS::Model::DBArrConverter(PlaceOS::Model::ControlSystem::CameraFeed),
+      sanitize: :text
+    attribute legacy_camera_snapshot_urls : Array(String)? = nil, persistence: false,
+      show: true, json_key: "camera_snapshot_urls", ignore_serialize: true
     attribute camera_url : String? # admin control
 
     # if not bookable via google / O365 calendaring systems
@@ -98,6 +117,20 @@ module PlaceOS::Model
       database_columns: [:search_vector]
 
     attribute space_config : Hash(String, JSON::Any) = {} of String => JSON::Any
+
+    # Extend ActiveModel's generated initializer for legacy delete snapshots.
+    macro finished
+      def after_initialize(trusted : Bool)
+        previous_def
+        return unless trusted && (urls = legacy_camera_snapshot_urls)
+
+        unless camera_feeds_present?
+          self.camera_feeds = urls.map { |url| CameraFeed.new(name: "", url: url) }
+        end
+        self.legacy_camera_snapshot_urls = nil
+        clear_changes_information
+      end
+    end
 
     def update_last_seen_time(item_id : String? = nil)
       system_id = self.id.as(String)
@@ -151,10 +184,11 @@ module PlaceOS::Model
 
     # Validate URIs
     validate ->(this : ControlSystem) {
-      this.camera_snapshot_urls.each do |snap_url|
+      this.camera_feeds.each do |feed|
+        snap_url = feed.url
         next if snap_url.blank?
         if !Validation.valid_uri?(snap_url)
-          this.validation_error(:camera_snapshot_urls, "contains an invalid URI")
+          this.validation_error(:camera_feeds, "contains an invalid URI")
           break
         end
       end
@@ -196,9 +230,9 @@ module PlaceOS::Model
 
     def clean_urls
       # Strip blank entries from array URL fields
-      cleaned_snapshot_urls = self.camera_snapshot_urls.reject(&.blank?)
-      if cleaned_snapshot_urls.size != self.camera_snapshot_urls.size
-        self.camera_snapshot_urls = cleaned_snapshot_urls
+      cleaned_camera_feeds = self.camera_feeds.reject(&.url.blank?)
+      if cleaned_camera_feeds.size != self.camera_feeds.size
+        self.camera_feeds = cleaned_camera_feeds
       end
 
       cleaned_images = self.images.reject(&.blank?)
@@ -211,12 +245,6 @@ module PlaceOS::Model
       self.timetable_url = nil if self.timetable_url.try(&.blank?)
       self.camera_url = nil if self.camera_url.try(&.blank?)
       self.room_booking_url = nil if self.room_booking_url.try(&.blank?)
-    end
-
-    def camera_snapshot_urls=(vals : Array(String))
-      @camera_snapshot_urls = vals
-      @camera_snapshot_urls_changed = true
-      vals
     end
 
     # Queries
