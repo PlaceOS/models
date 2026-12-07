@@ -1,3 +1,9 @@
+## v9.127.0 (2026-12-07)
+
+### Feat
+
+- **signage**: add video wall layouts and display sync
+
 ## v9.126.0 (2026-12-05)
 
 ### Feat
