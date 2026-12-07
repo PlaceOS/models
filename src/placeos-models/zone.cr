@@ -53,6 +53,21 @@ module PlaceOS::Model
     attribute images : Array(String) = [] of String
     attribute playlists : Array(String) = [] of String, es_type: "keyword"
 
+    # a multi-line string representing a video wall display layout
+    # where 1 represents a display and 0 empty space
+    # i.e. "11\n11" is a 2x2 square video wall
+    # "111\n010\n111" is a hour glass shaped video wall
+    # a single display is assumed when nil
+    attribute sign_layout : String? = nil
+
+    # Largest number of rows or columns a sign_layout may have
+    SIGN_LAYOUT_MAX_DIMENSION = 32
+
+    # Number of displays in the sign_layout (a single display when unset)
+    def sign_display_count : Int32
+      sign_layout.try(&.count('1')) || 1
+    end
+
     # PPT-526: the Organisation (customer organisation) that owns this zone.
     # Nullable while ownership backfill and query enforcement are phased in.
     attribute organisation_id : UUID?, es_type: "keyword", mass_assignment: false
@@ -132,6 +147,46 @@ module PlaceOS::Model
     validates :name, presence: true
     include OrganisationScopedName
     ensure_unique_name_within_organisation
+
+    # sign_layout must be a rectangular grid of 0s and 1s containing at least one display
+    validate ->(this : Zone) {
+      layout = this.sign_layout
+      return if layout.nil?
+
+      # Normalise line endings and surrounding whitespace, blank means a single display
+      normalised = layout.gsub('\r', "").strip
+      normalised = nil if normalised.empty?
+      this.sign_layout = normalised unless normalised == layout
+      return unless normalised
+
+      rows = normalised.split('\n')
+      unless rows.all?(&.matches?(/\A[01]+\z/))
+        this.validation_error(:sign_layout, "must only contain rows of 0s and 1s")
+        return
+      end
+
+      width = rows.first.size
+      unless rows.all? { |row| row.size == width }
+        this.validation_error(:sign_layout, "rows must all be the same length")
+        return
+      end
+
+      if rows.size > SIGN_LAYOUT_MAX_DIMENSION || width > SIGN_LAYOUT_MAX_DIMENSION
+        this.validation_error(:sign_layout, "must not exceed #{SIGN_LAYOUT_MAX_DIMENSION} rows or columns")
+        return
+      end
+
+      this.validation_error(:sign_layout, "must contain at least one display") unless normalised.includes?('1')
+    }
+
+    # Shrinking a layout must not orphan the positions of synchronised displays
+    validate ->(this : Zone) {
+      return unless this.persisted? && this.sign_layout_changed? && this.errors.empty?
+      displays = this.sign_display_count
+      orphaned = ControlSystem.where("sign_sync_zone_id = ? AND sign_sync_index >= ?", this.id, displays).count
+      return if orphaned.zero?
+      this.validation_error(:sign_layout, "has #{displays} displays but #{orphaned} synchronised systems have a sign_sync_index outside the layout")
+    }
 
     # Callbacks
     ###############################################################################################

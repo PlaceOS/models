@@ -164,6 +164,122 @@ module PlaceOS::Model
       end
     end
 
+    describe "video wall sync" do
+      it "is valid without a sync zone" do
+        sys = Generator.control_system
+        sys.sign_sync_zone_id.should be_nil
+        sys.sign_sync_index.should eq 0
+        sys.valid?.should be_true
+      end
+
+      it "rejects a negative sign_sync_index" do
+        sys = Generator.control_system
+        sys.sign_sync_index = -1
+        sys.valid?.should be_false
+        sys.errors.map(&.field).should eq [:sign_sync_index]
+      end
+
+      it "treats a blank sign_sync_zone_id as unset" do
+        sys = Generator.control_system
+        sys.sign_sync_zone_id = ""
+        sys.valid?.should be_true
+        sys.sign_sync_zone_id.should be_nil
+      end
+
+      it "rejects a sync zone that does not exist" do
+        sys = Generator.control_system
+        sys.sign_sync_zone_id = "zone-does-not-exist"
+        sys.valid?.should be_false
+        sys.errors.map(&.field).should eq [:sign_sync_zone_id]
+      end
+
+      it "treats a zone without a layout as a single display" do
+        zone = Generator.zone.save!
+        sys = Generator.control_system
+        sys.sign_sync_zone = zone
+        sys.sign_sync_index = 0
+        sys.valid?.should be_true
+
+        sys.sign_sync_index = 1
+        sys.valid?.should be_false
+        sys.errors.map(&.field).should eq [:sign_sync_index]
+        zone.destroy
+      end
+
+      it "accepts every display index in the layout and rejects the next" do
+        zone = Generator.zone
+        zone.sign_layout = "111\n010\n111"
+        zone.save!
+
+        sys = Generator.control_system
+        sys.sign_sync_zone = zone
+        (0...7).each do |index|
+          sys.sign_sync_index = index
+          sys.valid?.should be_true
+        end
+
+        sys.sign_sync_index = 7
+        sys.valid?.should be_false
+        sys.errors.map(&.field).should eq [:sign_sync_index]
+        zone.destroy
+      end
+
+      it "persists the sync zone and index" do
+        zone = Generator.zone
+        zone.sign_layout = "11\n11"
+        zone.save!
+
+        sys = Generator.control_system
+        sys.sign_sync_zone = zone
+        sys.sign_sync_index = 3
+        sys.save!
+
+        found = ControlSystem.find!(sys.id.as(String))
+        found.sign_sync_zone_id.should eq zone.id
+        found.sign_sync_index.should eq 3
+        found.sign_sync_zone.try(&.id).should eq zone.id
+        found.sign_sync_zone!.sign_display_count.should eq 4
+
+        sys.destroy
+        zone.destroy
+      end
+
+      it "serialises the sync fields" do
+        zone = Generator.zone.save!
+        sys = Generator.control_system
+        sys.sign_sync_zone = zone
+        json = JSON.parse(sys.to_json)
+        json["sign_sync_zone_id"].should eq zone.id
+        json["sign_sync_index"].should eq 0
+        zone.destroy
+      end
+
+      it "clears the sync zone when the zone is destroyed" do
+        zone = Generator.zone
+        zone.sign_layout = "11"
+        zone.save!
+
+        sys = Generator.control_system
+        sys.sign_sync_zone = zone
+        sys.sign_sync_index = 1
+        sys.save!
+
+        zone.destroy
+        found = ControlSystem.find!(sys.id.as(String))
+        found.sign_sync_zone_id.should be_nil
+        found.valid?.should be_true
+        sys.destroy
+      end
+
+      it "enforces a non-negative index in the database" do
+        sys = Generator.control_system.save!
+        expect_raises(Exception, /sys_sign_sync_index_check/) do
+          ::PgORM::Database.exec_sql("UPDATE sys SET sign_sync_index = -1 WHERE id = $1", sys.id)
+        end
+        sys.destroy
+      end
+    end
+
     describe "sign dimensions" do
       it "is valid with neither dimension set" do
         sys = Generator.control_system

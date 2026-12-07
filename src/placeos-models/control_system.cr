@@ -106,6 +106,14 @@ module PlaceOS::Model
     attribute playlists : Array(String) = [] of String, es_type: "keyword"
     attribute signage : Bool = false
 
+    # Optional video wall: displays sharing a sign_sync_zone synchronise playback.
+    # The zone's `sign_layout` describes the wall, see `Zone#sign_display_count`.
+    belongs_to Zone, foreign_key: "sign_sync_zone_id", association_name: "sign_sync_zone"
+
+    # This display's position in the sign_sync_zone's `sign_layout`: the zero-based
+    # index of its `1`, counting left to right, top to bottom.
+    attribute sign_sync_index : Int32 = 0
+
     attribute signage_last_seen : Time = -> { 5.hours.ago }, converter: PlaceOS::Model::Timestamps::EpochConverter, type: "integer", format: "Int64", mass_assignment: false
     belongs_to Playlist::Item, foreign_key: "playlist_item_id"
 
@@ -113,6 +121,7 @@ module PlaceOS::Model
     # ORM saves advance updated_at; PostgreSQL also regenerates search_vector.
     changefeed_ignore_updates :signage_last_seen, :playlist_item_id,
       :name, :description, :version, :playlists, :orientation, :sign_height, :sign_width,
+      :sign_sync_zone_id, :sign_sync_index,
       :updated_at,
       database_columns: [:search_vector]
 
@@ -224,6 +233,29 @@ module PlaceOS::Model
                       Playlist::Orientation::Square
                     end
       this.orientation = orientation unless this.orientation == orientation
+    }
+
+    # Video wall position must exist in the sync zone's layout
+    validate ->(this : ControlSystem) {
+      this.sign_sync_zone_id = nil if this.sign_sync_zone_id.try(&.blank?)
+
+      index = this.sign_sync_index
+      if index < 0
+        this.validation_error(:sign_sync_index, "must be 0 or greater")
+        return
+      end
+
+      zone_id = this.sign_sync_zone_id
+      return unless zone_id
+      return unless this.sign_sync_zone_id_changed? || this.sign_sync_index_changed?
+
+      unless zone = Zone.find?(zone_id)
+        this.validation_error(:sign_sync_zone_id, "does not exist")
+        return
+      end
+
+      displays = zone.sign_display_count
+      this.validation_error(:sign_sync_index, "must be less than #{displays}, the number of displays in the sign_sync_zone layout") unless index < displays
     }
 
     before_save :clean_urls

@@ -159,6 +159,100 @@ module PlaceOS::Model
       {cs, zone, trigger}.each &.destroy
     end
 
+    describe "sign layout" do
+      it "defaults to a single display" do
+        zone = Generator.zone
+        zone.sign_layout.should be_nil
+        zone.sign_display_count.should eq 1
+        zone.valid?.should be_true
+      end
+
+      it "counts the displays in a layout" do
+        zone = Generator.zone
+        zone.sign_layout = "11\n11"
+        zone.valid?.should be_true
+        zone.sign_display_count.should eq 4
+
+        zone.sign_layout = "111\n010\n111"
+        zone.valid?.should be_true
+        zone.sign_display_count.should eq 7
+      end
+
+      it "normalises line endings and surrounding whitespace" do
+        zone = Generator.zone
+        zone.sign_layout = "\n 11\r\n10\r\n"
+        zone.valid?.should be_true
+        zone.sign_layout.should eq "11\n10"
+      end
+
+      it "treats a blank layout as unset" do
+        zone = Generator.zone
+        zone.sign_layout = " \n "
+        zone.valid?.should be_true
+        zone.sign_layout.should be_nil
+        zone.sign_display_count.should eq 1
+      end
+
+      {
+        "invalid characters" => "12\n11",
+        "markup"             => "<script>1</script>",
+        "inner whitespace"   => "1 1\n111",
+        "empty rows"         => "11\n\n11",
+        "ragged rows"        => "111\n11",
+        "no displays"        => "00\n00",
+        "too many columns"   => "1" * (Zone::SIGN_LAYOUT_MAX_DIMENSION + 1),
+        "too many rows"      => (["1"] * (Zone::SIGN_LAYOUT_MAX_DIMENSION + 1)).join('\n'),
+      }.each do |description, layout|
+        it "rejects #{description}" do
+          zone = Generator.zone
+          zone.sign_layout = layout
+          zone.valid?.should be_false
+          zone.errors.map(&.field).should eq [:sign_layout]
+        end
+      end
+
+      it "accepts the maximum dimensions" do
+        zone = Generator.zone
+        row = "1" * Zone::SIGN_LAYOUT_MAX_DIMENSION
+        zone.sign_layout = ([row] * Zone::SIGN_LAYOUT_MAX_DIMENSION).join('\n')
+        zone.valid?.should be_true
+      end
+
+      it "persists the layout" do
+        zone = Generator.zone
+        zone.sign_layout = "111\n010\n111"
+        zone.save!
+        Zone.find!(zone.id.as(String)).sign_layout.should eq "111\n010\n111"
+        zone.destroy
+      end
+
+      it "rejects shrinking the layout below a synchronised display's index" do
+        zone = Generator.zone
+        zone.sign_layout = "11\n11"
+        zone.save!
+
+        sys = Generator.control_system
+        sys.sign_sync_zone = zone
+        sys.sign_sync_index = 3
+        sys.save!
+
+        zone.sign_layout = "11\n10"
+        zone.valid?.should be_false
+        zone.errors.map(&.field).should eq [:sign_layout]
+
+        zone.sign_layout = nil
+        zone.valid?.should be_false
+
+        # growing or keeping enough displays is fine
+        zone.sign_layout = "111\n101"
+        zone.valid?.should be_true
+        zone.save!
+
+        sys.destroy
+        zone.destroy
+      end
+    end
+
     describe "queries" do
       it ".with_tag" do
         zones = (0..5).map do |n|
