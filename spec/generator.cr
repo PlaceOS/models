@@ -800,6 +800,25 @@ module PlaceOS::Model
       row
     end
 
+    def self.device_proxy(
+      authority : Authority = localhost_authority,
+      auth_type : DeviceProxy::AuthType = DeviceProxy::AuthType::Basic,
+      slug : String? = nil,
+      secrets : Hash(String, JSON::Any)? = nil,
+      script : String? = nil,
+    )
+      secrets ||= auth_type.required_secrets.to_h { |key| {key, JSON::Any.new("#{key}-#{RANDOM.hex(4)}")} }
+      row = DeviceProxy.new
+      # slug is unique per-authority; keep it unique for suites that don't clear
+      row.slug = slug || "device-#{RANDOM.hex(6)}"
+      row.name = Faker::Hacker.noun
+      row.authority_id = authority.id.as(String)
+      row.auth_type = auth_type
+      row.secrets_json = secrets
+      row.script = script
+      row
+    end
+
     def self.signage_ai_job(
       authority : Authority? = nil,
       user : User? = nil,
