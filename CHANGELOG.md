@@ -1,3 +1,9 @@
+## v9.128.0 (2026-12-10)
+
+### Feat
+
+- **device_proxy**: add proxy support
+
 ## v9.127.0 (2026-12-07)
 
 ### Feat
