@@ -1199,5 +1199,88 @@ module PlaceOS::Model
         args: {"name" => "Jen", "count" => 3_i64} of String => (String | Int64 | Float64 | Bool | Nil),
       )
     end
+
+    # Self service and billing
+    ###########################################################################
+
+    def self.self_service_account(
+      provider : String = SelfServiceAccount::PROVIDER_GOOGLE,
+      email : String? = nil,
+      organisation : Organisation? = nil,
+    )
+      row = SelfServiceAccount.new(
+        provider: provider,
+        subject: "sub-#{RANDOM.hex(8)}",
+        email: email || "admin-#{RANDOM.hex(4)}@#{RANDOM.hex(4)}.example.com",
+        name: Faker::Name.name,
+      )
+      row.organisation_id = organisation.try(&.id)
+      row
+    end
+
+    def self.organisation_slug(organisation : Organisation? = nil, email_domain : String? = nil)
+      domain = email_domain || "#{RANDOM.hex(5)}.example.com"
+      OrganisationSlug.new(
+        slug: domain.gsub('.', '-'),
+        email_domain: domain,
+        organisation_id: organisation.try(&.id),
+      )
+    end
+
+    def self.custom_domain(organisation : Organisation? = nil, hostname : String? = nil)
+      organisation ||= self.organisation.save!
+      CustomDomain.new(
+        organisation_id: organisation.id.as(UUID),
+        hostname: hostname || "signage.#{RANDOM.hex(5)}.example.com",
+      )
+    end
+
+    def self.billing_feature(key : String? = nil, metric : String = "signage_systems")
+      BillingFeature.new(
+        key: key || "feature_#{RANDOM.hex(4)}",
+        name: Faker::Hacker.noun,
+        default_metric: metric,
+        self_service: true,
+      )
+    end
+
+    def self.billing_price(
+      feature : BillingFeature? = nil,
+      organisation : Organisation? = nil,
+      mode : String = BillingPrice::MODE_PER_UNIT,
+      unit_amount : Int64? = 1500_i64,
+      free_quantity : Int32? = 1,
+    )
+      feature ||= billing_feature.save!
+      price = BillingPrice.new(
+        feature_id: feature.id.as(UUID),
+        organisation_id: organisation.try(&.id),
+        metric: feature.default_metric,
+        currency: "usd",
+        mode: mode,
+        free_quantity: free_quantity,
+      )
+      case mode
+      when BillingPrice::MODE_PER_UNIT then price.unit_amount = unit_amount
+      when BillingPrice::MODE_DISCOUNT then price.discount_percent = 20
+      when BillingPrice::MODE_FIXED    then price.fixed_amount = 10000_i64
+      end
+      price
+    end
+
+    def self.billing_account(organisation : Organisation? = nil)
+      organisation ||= self.organisation.save!
+      BillingAccount.new(organisation_id: organisation.id.as(UUID), currency: "usd")
+    end
+
+    def self.billing_invoice(organisation : Organisation? = nil, period_start : Time = Time.utc(2026, 11, 1))
+      organisation ||= self.organisation.save!
+      BillingInvoice.new(
+        organisation_id: organisation.id.as(UUID),
+        period_start: period_start,
+        period_end: period_start + 30.days,
+        currency: "usd",
+      )
+    end
   end
 end
