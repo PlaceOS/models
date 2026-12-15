@@ -17,6 +17,8 @@ module PlaceOS::Model
       Grant.clear
       Authority.clear
       User.clear
+      # invoices keep their organisation (ON DELETE RESTRICT)
+      BillingInvoice.clear
       Organisation.clear
       Partner.clear
     end

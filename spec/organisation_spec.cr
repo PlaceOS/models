@@ -6,6 +6,8 @@ module PlaceOS::Model
       ControlSystem.clear
       Zone.clear
       Authority.clear
+      # invoices keep their organisation (ON DELETE RESTRICT)
+      BillingInvoice.clear
       Organisation.clear
       Partner.clear
     end
