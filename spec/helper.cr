@@ -26,6 +26,16 @@ Spec.after_suite do
   # Models that inherit directly from ::PgORM::Base (not ModelBase) —
   # cleared in dependency order (children first so FKs don't fire).
   [
+    PlaceOS::Model::BillingEvent,
+    PlaceOS::Model::BillingInvoice,
+    PlaceOS::Model::BillingUsageSnapshot,
+    PlaceOS::Model::BillingAccount,
+    PlaceOS::Model::BillingPrice,
+    PlaceOS::Model::OrganisationFeature,
+    PlaceOS::Model::BillingFeature,
+    PlaceOS::Model::CustomDomain,
+    PlaceOS::Model::OrganisationSlug,
+    PlaceOS::Model::SelfServiceAccount,
     PlaceOS::Model::DeviceProxy,
     PlaceOS::Model::SignageAIJob,
     PlaceOS::Model::SignageAIProvider,
