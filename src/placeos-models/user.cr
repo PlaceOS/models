@@ -15,6 +15,7 @@ module PlaceOS::Model
     include Utilities::MetadataHelper
 
     table :user
+    Credentials.encrypted_fields "user"
 
     include History::Tracked
     history_ignore :email_digest, :login_count, :last_login, :logged_out_at, :expires_at, :expires

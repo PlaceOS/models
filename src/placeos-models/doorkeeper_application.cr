@@ -9,6 +9,7 @@ require "./history"
 module PlaceOS::Model
   class DoorkeeperApplication < ModelWithAutoKey
     table :oauth_applications
+    Credentials.encrypted_fields "oauth_applications"
 
     include History::Tracked
     history_redact :secret

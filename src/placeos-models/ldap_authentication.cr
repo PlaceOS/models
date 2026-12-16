@@ -9,6 +9,7 @@ module PlaceOS::Model
     include PlaceOS::Model::Timestamps
 
     table :ldap_strat
+    Credentials.encrypted_fields "ldap_strat"
 
     include History::Tracked
     history_redact :password

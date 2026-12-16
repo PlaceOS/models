@@ -9,6 +9,7 @@ module PlaceOS::Model
     include PlaceOS::Model::Timestamps
 
     table :broker
+    Credentials.encrypted_fields "broker"
 
     enum AuthType
       Certificate

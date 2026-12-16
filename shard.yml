@@ -20,6 +20,10 @@ dependencies:
   jwt:
     github: crystal-community/jwt
 
+  openssl_ext:
+    github: spider-gazelle/openssl_ext
+    version: ">= 2.11.0"
+
   # JSON merge patch
   json-merge-patch:
     github: caspiano/json-merge-patch
