@@ -75,6 +75,15 @@ module PlaceOS::Model::Credentials
         previous_def(rs).tap(&.decrypt_credentials)
       end
 
+      # Changefeeds build models from the stored row as trusted JSON.
+      def self.from_trusted_json(string_or_io : String | IO) : self
+        previous_def(string_or_io).tap(&.decrypt_credentials)
+      end
+
+      def self.from_trusted_json(string_or_io : String | IO, root : String) : self
+        previous_def(string_or_io, root).tap(&.decrypt_credentials)
+      end
+
       protected def load_attributes(rs : ::DB::ResultSet)
         previous_def(rs)
         decrypt_credentials

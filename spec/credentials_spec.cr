@@ -46,6 +46,16 @@ module PlaceOS::Model
       ldap.save!.reload!.password.should be_nil
     end
 
+    it "decrypts credentials in changefeed rows" do
+      broker = Generator.broker
+      broker.password = "feed-password"
+      broker.save!
+      sql = %(SELECT row_to_json(broker)::text FROM broker WHERE id = $1)
+      row = PgORM::Database.pool.query_one(sql, args: [broker.id], as: String)
+      row.should_not contain("feed-password")
+      Broker.from_trusted_json(row).password.should eq "feed-password"
+    end
+
     it "authenticates the field context and key" do
       encrypted = Credentials.encrypt("value", "oauth_strat.client_secret", "key")
       expect_raises(OpenSSL::Cipher::Error) { Credentials.decrypt(encrypted, "ldap_strat.password", "key") }
