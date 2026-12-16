@@ -10,6 +10,7 @@ module PlaceOS::Model
     include PlaceOS::Model::Timestamps
 
     table :oauth_strat
+    Credentials.encrypted_fields "oauth_strat"
 
     include History::Tracked
     history_redact :client_secret

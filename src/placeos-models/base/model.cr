@@ -1,3 +1,4 @@
+require "./credentials"
 require "active-model"
 require "json"
 require "log"

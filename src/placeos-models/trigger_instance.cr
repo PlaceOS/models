@@ -10,6 +10,7 @@ module PlaceOS::Model
     include Playlist::Checker
 
     table :trig
+    Credentials.encrypted_fields "trig"
 
     include History::Tracked
     history_ignore :trigger_count, :triggered

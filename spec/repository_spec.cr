@@ -41,8 +41,14 @@ module PlaceOS::Model
 
     describe "encryption" do
       mock_id = "some-kinda-id"
-      mock_encrypted = %(\e0c217481-c787-482f-9522-3a24909b1432|QduWKfyGqlR7rVo5|AHHqybTR9+eIFY18)
+      legacy_ciphertext = %(\e0c217481-c787-482f-9522-3a24909b1432|QduWKfyGqlR7rVo5|AHHqybTR9+eIFY18)
       expected_unencrypted = "super secret"
+
+      mock_encrypted = Encryption.encrypt(expected_unencrypted, mock_id, Encryption::Level::NeverDisplay)
+
+      it "reads legacy ciphertext with its original test key" do
+        Encryption.decrypt(legacy_ciphertext, mock_id, Encryption::Level::NeverDisplay, "super secret, do not leak").should eq expected_unencrypted
+      end
 
       it "does not encrypt empty fields" do
         repository = Generator.repository
