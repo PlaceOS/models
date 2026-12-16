@@ -48,27 +48,27 @@ module PlaceOS::Model::Credentials
   # persistence copy only, and restore plaintext on both load and reload.
   macro encrypted_fields(table)
     macro finished
-      def persistent_attributes
-        previous_def.tap do |values|
-          {% for field in PlaceOS::Model::Credentials::FIELDS[table] %}
-            if value = @{{field.id}}
-              values[{{field.id.symbolize}}] = ::PlaceOS::Model::Credentials.encrypt(value, {{table + "." + field}})
-            end
-          {% end %}
-        end
+      private def encrypt_credentials(values)
+        {% for field in PlaceOS::Model::Credentials::FIELDS[table] %}
+          if (value = values[{{field.id.symbolize}}]?).is_a?(String)
+            values[{{field.id.symbolize}}] = ::PlaceOS::Model::Credentials.encrypt(value, {{table + "." + field}})
+          end
+        {% end %}
+        values
       end
 
-      # PgORM's fast update bypasses persistent_attributes.
+      def persistent_attributes
+        encrypt_credentials(previous_def)
+      end
+
+      # PgORM writes the supplied fields directly, including fields excluded
+      # from mass assignment. Encrypt the same subset without mutating callers.
       def update_fields(**attributes)
-        if attributes.keys.any? { |name| ::PlaceOS::Model::Credentials::FIELDS[{{table}}].includes?(name.to_s) }
-          raise ::PgORM::Error::RecordNotSaved.new("Cannot update fields of a new record!") if new_record?
-          assign_attributes(**attributes)
-          self.class.update(self.id, persistent_attributes.select { |name, _| attributes.has_key?(name) })
-          clear_changes_information
-          self
-        else
-          super(**attributes)
-        end
+        raise ::PgORM::Error::RecordNotSaved.new("Cannot update fields of a new record!") if new_record?
+        assign_attributes(**attributes)
+        self.class.update(self.id, encrypt_credentials(attributes.to_h))
+        clear_changes_information
+        self
       end
 
       def self.new(rs : ::DB::ResultSet)
