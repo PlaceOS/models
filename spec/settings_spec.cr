@@ -113,6 +113,55 @@ module PlaceOS::Model
       end
     end
 
+    it "stores None settings and versions with Support encryption while preserving visibility" do
+      plain = "example: value"
+      saved = Generator.settings(settings_string: plain, encryption_level: Encryption::Level::None).save!
+      [Settings.find!(saved.id.as(String)), saved.history.first].each do |row|
+        row.encryption_level.none?.should be_true
+        row.is_encrypted?.should be_true
+        Encryption.decrypt(row.settings_string, row.parent_id.as(String), Encryption::Level::Support).should eq plain
+        row.decrypt_for(Generator.user).should eq plain
+      end
+    end
+
+    it "backfills plaintext masters and versions in place and leaves encrypted settings untouched" do
+      Settings.clear
+      saved = Generator.settings(settings_string: "room: lobby", encryption_level: Encryption::Level::None).save!
+      other = Generator.settings(encryption_level: Encryption::Level::Support).save!
+      id = saved.id.as(String)
+      version_id = saved.history.first.id.as(String)
+      db = PgORM::Database.pool
+      db.exec("UPDATE sets SET settings_string = $1 WHERE id = $2", args: ["room: lobby", id])
+      db.exec("UPDATE sets SET settings_string = $1 WHERE id = $2", args: ["room: hall", version_id])
+      legacy = Settings.find!(id)
+      legacy.decrypt_for(Generator.user).should eq "room: lobby"
+
+      secret = ENV.delete("PLACE_SERVER_SECRET")
+      begin
+        expect_raises(Exception, /PLACE_SERVER_SECRET/) { Settings.encrypt_legacy_settings!(db) }
+        Settings.find!(id).settings_string.should eq "room: lobby"
+      ensure
+        ENV["PLACE_SERVER_SECRET"] = secret if secret
+      end
+
+      Settings.encrypt_legacy_settings!(db).should eq 2
+      migrated = Settings.find!(id)
+      migrated.is_encrypted?.should be_true
+      migrated.updated_at.should eq legacy.updated_at
+      migrated.keys.should eq legacy.keys
+      migrated.encryption_level.none?.should be_true
+      migrated.decrypt_for(Generator.user).should eq "room: lobby"
+      migrated.history_count.should eq 1
+      version = migrated.history.first
+      version.id.should eq version_id
+      version.is_encrypted?.should be_true
+      version.any["room"].should eq "hall"
+
+      Settings.encrypt_legacy_settings!(db).should eq 0
+      Settings.find!(id).settings_string.should eq migrated.settings_string
+      Settings.find!(other.id.as(String)).settings_string.should eq other.settings_string
+    end
+
     it "encrypts on save" do
       unencrypted = %({"secret_key": "secret1234"})
       settings = Generator.settings(settings_string: unencrypted, encryption_level: Encryption::Level::Admin).save!

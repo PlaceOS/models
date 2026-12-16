@@ -193,10 +193,47 @@ module PlaceOS::Model
     # Encryption
     ###########################################################################
 
+    # None controls who can read the settings. Store the body with Support's
+    # encryption context without changing visibility or merge precedence.
+    def storage_level : Encryption::Level
+      encryption_level.none? ? Encryption::Level::Support : encryption_level
+    end
+
+    # Called by init after schema migrations. Use the application secret in
+    # Crystal and update both masters and versions without running callbacks.
+    def self.encrypt_legacy_settings!(db : DB::Database) : Int64
+      total = 0_i64
+      cursor = nil
+      loop do
+        count = db.transaction do |tx|
+          conn = tx.connection
+          rows = conn.query_all(<<-SQL, args: [cursor], as: {String, String?, String})
+            SELECT id, parent_id, settings_string FROM sets
+            WHERE encryption_level = 0 AND left(settings_string, 1) <> chr(27)
+              AND ($1::text IS NULL OR id > $1)
+            ORDER BY id LIMIT 250 FOR UPDATE
+            SQL
+          unless rows.empty?
+            raise "PLACE_SERVER_SECRET is required to migrate settings" if ENV["PLACE_SERVER_SECRET"]?.to_s.blank?
+          end
+          rows.each do |id, parent_id, body|
+            raise "Cannot encrypt settings #{id} without a parent" unless parent_id
+            encrypted = Encryption.encrypt(body, parent_id, Encryption::Level::Support)
+            conn.exec("UPDATE sets SET settings_string = $1 WHERE id = $2", args: [encrypted, id])
+            cursor = id
+          end
+          rows.size
+        end
+        break unless count && count > 0
+        total += count
+      end
+      total
+    end
+
     protected def encrypt(string : String)
       raise Model::Error::NoParent.new if (encryption_id = parent_id).nil?
 
-      Encryption.encrypt(string, level: encryption_level, id: encryption_id)
+      Encryption.encrypt(string, level: storage_level, id: encryption_id)
     end
 
     # Encrypts all settings.
@@ -217,7 +254,7 @@ module PlaceOS::Model
     protected def decrypt
       raise Model::Error::NoParent.new if (encryption_id = parent_id).nil?
 
-      Encryption.decrypt(string: settings_string, level: encryption_level, id: encryption_id)
+      Encryption.decrypt(string: settings_string, level: storage_level, id: encryption_id)
     end
 
     # Decrypts the model's settings string dependent on user privileges
@@ -230,9 +267,7 @@ module PlaceOS::Model
     # Decrypts (if user has correct privilege) and returns the settings string
     #
     def decrypt_for(user) : String
-      raise Model::Error::NoParent.new unless (encryption_id = parent_id)
-
-      Encryption.decrypt_for(user: user, string: settings_string, level: encryption_level, id: encryption_id)
+      encryption_level.visible_for?(user) ? decrypt : settings_string
     end
 
     # Settings Methods

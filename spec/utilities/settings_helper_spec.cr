@@ -15,11 +15,8 @@ module PlaceOS::Model
             found_settings = model.settings_at(level)
             found_settings.id.should eq settings.id
 
-            if level.none?
-                found_settings.settings_string.should eq old_settings
-            else
-                found_settings.settings_string.should_not eq old_settings
-            end
+            found_settings.is_encrypted?.should be_true
+            found_settings.any["secret_key"].should eq "secret1234"
 
             model.destroy
             # Testing the destruction methods
