@@ -1,3 +1,9 @@
+## v9.128.1 (2026-12-16)
+
+### Fix
+
+- encrypt settings and credentials at rest ([#348](https://github.com/PlaceOS/models/pull/348))
+
 ## v9.128.0 (2026-12-10)
 
 ### Feat
