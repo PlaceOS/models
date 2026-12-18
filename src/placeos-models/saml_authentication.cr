@@ -79,5 +79,11 @@ module PlaceOS::Model
     validates :idp_sso_target_url, presence: true
     validates :name_identifier_format, presence: true
     validates :assertion_consumer_service_url, presence: true
+
+    # Serialisation
+    ###############################################################################################
+
+    # What the API returns, SAML strategies hold no credentials
+    define_to_json :public, methods: :id
   end
 end
