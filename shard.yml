@@ -1,5 +1,5 @@
 name: placeos-models
-version: 9.129.0
+version: 9.129.1
 crystal: ~> 1.4
 
 dependencies:
