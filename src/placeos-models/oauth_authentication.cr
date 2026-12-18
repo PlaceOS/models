@@ -65,5 +65,25 @@ module PlaceOS::Model
 
     validates :name, presence: true
     validates :authority_id, presence: true
+
+    # NOTE: required due to use of `JSON.mapping` macro by `active-model`
+    macro finished
+      # The client secret is never nil, so a null leaves it as it is, the same as
+      # omitting it. Clients are not sent the secret and may echo back a null.
+      def assign_attributes_from_json(json)
+        json = json.read_string(json.read_remaining) if json.responds_to?(:read_remaining) && json.responds_to?(:read_string)
+        if (fields = JSON.parse(json).as_h?) && fields["client_secret"]?.try(&.raw.nil?)
+          fields.delete("client_secret")
+          json = fields.to_json
+        end
+        previous_def(json)
+      end
+    end
+
+    # Serialisation
+    ###############################################################################################
+
+    # What the API returns, the strategy without its credentials
+    define_to_json :public, except: :client_secret, methods: :id
   end
 end

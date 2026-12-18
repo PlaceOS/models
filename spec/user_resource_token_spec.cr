@@ -32,7 +32,7 @@ module PlaceOS::Model
     server = uninitialized MockTokenServer
     authority = uninitialized Authority
 
-    Spec.before_each do
+    before_each do
       server = MockTokenServer.new
       authority = Generator.authority(domain: "http://resource-token.#{RANDOM.hex(4)}.dev").save!
       strategy = Generator.oauth_strat(authority)
@@ -41,7 +41,7 @@ module PlaceOS::Model
       strategy.save!
     end
 
-    Spec.after_each do
+    after_each do
       server.close
     end
 

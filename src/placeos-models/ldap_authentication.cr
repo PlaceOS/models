@@ -47,5 +47,11 @@ module PlaceOS::Model
     validates :name, presence: true
     validates :host, presence: true
     validates :base, presence: true
+
+    # Serialisation
+    ###############################################################################################
+
+    # What the API returns, the strategy without its credentials
+    define_to_json :public, except: :password, methods: :id
   end
 end
