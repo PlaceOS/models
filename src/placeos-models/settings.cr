@@ -259,15 +259,37 @@ module PlaceOS::Model
 
     # Decrypts the model's settings string dependent on user privileges
     #
-    def decrypt_for!(user)
+    def decrypt_for!(user : Model::User | Model::UserJWT)
       self.settings_string = decrypt_for(user)
+      self
+    end
+
+    # Decrypts the model's settings string up to the level a reader may see,
+    # for callers that work that level out from more than the user's roles
+    #
+    def decrypt_for!(level : Encryption::Level)
+      self.settings_string = decrypt_for(level)
       self
     end
 
     # Decrypts (if user has correct privilege) and returns the settings string
     #
-    def decrypt_for(user) : String
-      encryption_level.visible_for?(user) ? decrypt : settings_string
+    def decrypt_for(user : Model::User | Model::UserJWT) : String
+      reveal(encryption_level.visible_for?(user))
+    end
+
+    # Returns the settings string when it is at or below `level`.
+    # `NeverDisplay` is above every level a reader can hold.
+    #
+    def decrypt_for(level : Encryption::Level) : String
+      reveal(!encryption_level.never_display? && encryption_level <= level)
+    end
+
+    # The stored string is never handed to a reader who may not see it, it
+    # shares a key with other settings of its parent. They get an empty string.
+    #
+    private def reveal(visible : Bool) : String
+      visible ? decrypt : ""
     end
 
     # Settings Methods
