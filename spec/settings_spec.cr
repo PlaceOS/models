@@ -313,45 +313,48 @@ module PlaceOS::Model
 
     describe "#decrypt_for" do
       mock_data.each do |level, string|
-        it "decrypts for #{level}" do
+        it "decrypts #{level} for those who may see it, others get nothing" do
           user = Generator.user
           support = Generator.user(support: true)
           admin = Generator.user(admin: true)
 
           settings = Settings.new(encryption_level: level, parent_id: "1234", settings_string: string)
           settings.encrypt!
+          settings.is_encrypted?.should be_true
 
-          case level
-          in .none?
-            settings.decrypt_for(user).should eq string
-            settings.decrypt_for(support).should eq string
-            settings.decrypt_for(admin).should eq string
-            is_encrypted?(settings.decrypt_for(user)).should be_false
-            is_encrypted?(settings.decrypt_for(support)).should be_false
-            is_encrypted?(settings.decrypt_for(admin)).should be_false
-          in .support?
-            settings.decrypt_for(user).should_not eq string
-            settings.decrypt_for(support).should eq string
-            settings.decrypt_for(admin).should eq string
-            is_encrypted?(settings.decrypt_for(user)).should be_true
-            is_encrypted?(settings.decrypt_for(support)).should be_false
-            is_encrypted?(settings.decrypt_for(admin)).should be_false
-          in .admin?
-            settings.decrypt_for(user).should_not eq string
-            settings.decrypt_for(support).should_not eq string
-            settings.decrypt_for(admin).should eq string
-            is_encrypted?(settings.decrypt_for(user)).should be_true
-            is_encrypted?(settings.decrypt_for(support)).should be_true
-            is_encrypted?(settings.decrypt_for(admin)).should be_false
-          in .never_display?
-            settings.decrypt_for(user).should_not eq string
-            settings.decrypt_for(support).should_not eq string
-            settings.decrypt_for(admin).should_not eq string
-            is_encrypted?(settings.decrypt_for(user)).should be_true
-            is_encrypted?(settings.decrypt_for(support)).should be_true
-            is_encrypted?(settings.decrypt_for(admin)).should be_true
+          expected = case level
+                     in .none?          then {string, string, string}
+                     in .support?       then {"", string, string}
+                     in .admin?         then {"", "", string}
+                     in .never_display? then {"", "", ""}
+                     end
+
+          {user, support, admin}.map { |reader| settings.decrypt_for(reader) }.should eq expected
+          # decrypting for a reader leaves the stored string alone
+          settings.is_encrypted?.should be_true
+        end
+
+        it "decrypts #{level} up to a level" do
+          settings = Settings.new(encryption_level: level, parent_id: "1234", settings_string: string)
+          settings.encrypt!
+
+          Encryption::Level.each do |reader|
+            visible = !level.never_display? && level <= reader
+            settings.decrypt_for(reader).should eq(visible ? string : "")
           end
         end
+      end
+
+      it "#decrypt_for! replaces the settings string" do
+        plain = "secret: value"
+        settings = Settings.new(encryption_level: Encryption::Level::Admin, parent_id: "1234", settings_string: plain)
+
+        settings.encrypt!.decrypt_for!(Encryption::Level::Support).settings_string.should eq ""
+        settings.settings_string = plain
+        settings.encrypt!.decrypt_for!(Encryption::Level::Admin).settings_string.should eq plain
+        settings.encrypt!.decrypt_for!(Generator.user).settings_string.should eq ""
+        settings.settings_string = plain
+        settings.encrypt!.decrypt_for!(Generator.user(admin: true)).settings_string.should eq plain
       end
     end
   end
