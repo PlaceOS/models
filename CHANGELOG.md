@@ -1,3 +1,9 @@
+## v9.129.0 (2026-12-18)
+
+### Feat
+
+- **authentication**: add public views without credentials ([#349](https://github.com/PlaceOS/models/pull/349))
+
 ## v9.128.1 (2026-12-16)
 
 ### Fix
