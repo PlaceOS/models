@@ -1,3 +1,9 @@
+## v9.129.1 (2026-12-18)
+
+### Fix
+
+- **settings**: never hand stored ciphertext to a reader ([#350](https://github.com/PlaceOS/models/pull/350))
+
 ## v9.129.0 (2026-12-18)
 
 ### Feat
